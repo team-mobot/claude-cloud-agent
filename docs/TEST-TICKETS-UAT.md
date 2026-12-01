@@ -212,6 +212,12 @@ Handles GitHub webhook events:
 - `GEMINI_API_KEY` - For AI features
 - `GOOGLE_APPLICATION_CREDENTIALS_JSON` - GCP service account
 
+**Azure model secrets (ENG-8344):** `test-tickets-uat/task-definition.json` references these fields of the staging secret `mobot-agents/staging` (the execution role can read `mobot-agents/*`). UAT calls the staging APIM gateways with the staging subscription keys. A model appears in the Runner Decision Policy selector only when both fields of its pair are set.
+- `AZURE_AI_ENDPOINT`, `AZURE_AI_API_KEY` - Kimi K2.5 (Azure Foundry)
+- `AZURE_MAVERICK_APIM_ENDPOINT`, `AZURE_VISION_APIM_API_KEY` - Llama 4 Maverick (Azure)
+- `RUNNER_AZURE_RESPONSES_ENDPOINT`, `RUNNER_AZURE_RESPONSES_API_KEY` - GPT-6 Luna and GPT-6.1 Terra (Azure Responses)
+- `AZURE_<MODEL>_APIM_ENDPOINT`, `AZURE_<MODEL>_APIM_API_KEY` for `KIMI_K26`, `MISTRAL_LARGE_4`, `KIMI_K31_PRO`, `GROK_43`, `GROK_47`, `GROK_46`, `KIMI_K27_CODE` - the Azure registry models
+
 ### Docker Image
 
 **Files:** `test-tickets-uat/Dockerfile`, `test-tickets-uat/entrypoint.sh`

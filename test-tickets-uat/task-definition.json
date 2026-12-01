@@ -103,6 +103,86 @@
           "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:GOOGLE_CLIENT_ID::"
         },
         {
+          "name": "AZURE_AI_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_AI_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_AI_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_AI_API_KEY::"
+        },
+        {
+          "name": "AZURE_MAVERICK_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_MAVERICK_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_VISION_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_VISION_APIM_API_KEY::"
+        },
+        {
+          "name": "RUNNER_AZURE_RESPONSES_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:RUNNER_AZURE_RESPONSES_ENDPOINT::"
+        },
+        {
+          "name": "RUNNER_AZURE_RESPONSES_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:RUNNER_AZURE_RESPONSES_API_KEY::"
+        },
+        {
+          "name": "AZURE_KIMI_K26_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K26_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_KIMI_K26_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K26_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_MISTRAL_LARGE_4_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_MISTRAL_LARGE_4_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_MISTRAL_LARGE_4_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_MISTRAL_LARGE_4_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_KIMI_K31_PRO_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K31_PRO_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_KIMI_K31_PRO_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K31_PRO_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_GROK_43_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_43_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_GROK_43_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_43_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_GROK_47_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_47_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_GROK_47_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_47_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_GROK_46_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_46_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_GROK_46_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_GROK_46_APIM_API_KEY::"
+        },
+        {
+          "name": "AZURE_KIMI_K27_CODE_APIM_ENDPOINT",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K27_CODE_APIM_ENDPOINT::"
+        },
+        {
+          "name": "AZURE_KIMI_K27_CODE_APIM_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:AZURE_KIMI_K27_CODE_APIM_API_KEY::"
+        },
+        {
           "name": "GITHUB_APP_ID",
           "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:claude-dev/github-app-704JPc:app_id::"
         },
