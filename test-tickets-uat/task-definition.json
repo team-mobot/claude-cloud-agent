@@ -75,6 +75,10 @@
         {
           "name": "VALKEY_URL",
           "value": "rediss://master.mobot-agents-staging-valkey.nmj4ut.use1.cache.amazonaws.com:6379"
+        },
+        {
+          "name": "GCP_REGION",
+          "value": "global"
         }
       ],
       "secrets": [
@@ -101,6 +105,18 @@
         {
           "name": "GOOGLE_CLIENT_ID",
           "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:GOOGLE_CLIENT_ID::"
+        },
+        {
+          "name": "GEMINI_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:GEMINI_API_KEY::"
+        },
+        {
+          "name": "GCP_PROJECT_ID",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:GCP_PROJECT_ID::"
+        },
+        {
+          "name": "GOOGLE_APPLICATION_CREDENTIALS_JSON",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:678954237808:secret:mobot-agents/staging-5WNH6Y:GOOGLE_APPLICATION_CREDENTIALS_JSON::"
         },
         {
           "name": "AZURE_AI_ENDPOINT",

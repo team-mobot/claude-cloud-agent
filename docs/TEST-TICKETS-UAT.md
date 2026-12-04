@@ -212,6 +212,8 @@ Handles GitHub webhook events:
 - `GEMINI_API_KEY` - For AI features
 - `GOOGLE_APPLICATION_CREDENTIALS_JSON` - GCP service account
 
+**Gemini secrets (ENG-8365):** `test-tickets-uat/task-definition.json` references `GEMINI_API_KEY`, `GCP_PROJECT_ID` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` from the staging secret `mobot-agents/staging`, and sets `GCP_REGION=global`. The app needs both `GEMINI_API_KEY` and `GCP_PROJECT_ID` to start the Runner execution loop. Without them, a UAT Runner session fails with `GEMINI_API_KEY environment variable not set`. After a change to the file, register a new task definition revision.
+
 **Azure model secrets (ENG-8344):** `test-tickets-uat/task-definition.json` references these fields of the staging secret `mobot-agents/staging` (the execution role can read `mobot-agents/*`). UAT calls the staging APIM gateways with the staging subscription keys. A model appears in the Runner Decision Policy selector only when both fields of its pair are set.
 - `AZURE_AI_ENDPOINT`, `AZURE_AI_API_KEY` - Kimi K2.5 (Azure Foundry)
 - `AZURE_MAVERICK_APIM_ENDPOINT`, `AZURE_VISION_APIM_API_KEY` - Llama 4 Maverick (Azure)
