@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import os
 import re
@@ -24,6 +25,30 @@ PROGRESS_PATH = ARTIFACT_DIR / "progress.jsonl"
 PI_PROVIDER = "azure-openai-responses"
 DEFAULT_AZURE_RESPONSES_MODEL = "gpt-5.6-terra"
 PI_TOOLS = "bash,read,write,edit,grep,find,ls"
+
+# ENG-8368: the raw Pi stream log holds the expanded command lines of the agent,
+# for example `playwright-cli cookie-set token <session token>`. Never upload it.
+# Local debugging can still read it in the container. progress.jsonl is the
+# redacted record that the UAT workflow needs.
+UPLOAD_EXCLUDED_NAMES = frozenset({"pi-output.log"})
+# Only these file types are text. Other files (screenshots) upload unchanged.
+SCRUBBED_SUFFIXES = frozenset(
+    {".json", ".jsonl", ".log", ".txt", ".md", ".yml", ".yaml", ".html", ".har", ".csv", ".js", ".ts"}
+)
+REDACTED = "[redacted]"
+# A JWT starts with base64 for `{"`. Match a truncated token too: progress.jsonl
+# has held the first 180 characters of a command that set the session cookie.
+JWT_PATTERN = re.compile(r"eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*){0,2}")
+# `Authorization: Token <value>`, `Bearer <value>` and `cookie-set token <value>`.
+CREDENTIAL_PATTERN = re.compile(
+    r"(?i)((?:bearer|token)\s+|cookie-set\s+token\s+[\\\s]*[\"']?)[A-Za-z0-9._~+/=-]{16,}"
+)
+SECRET_ENV_NAMES = (
+    "MOBOT_AUTH_TOKEN",
+    "MOBOT_AUTH_HEADER",
+    "UAT_RUNNER_AZURE_RESPONSES_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+)
 
 
 @dataclass(frozen=True)
@@ -108,6 +133,22 @@ def upload_file(path: Path, uri: str) -> None:
     s3_client().upload_file(str(path), bucket, key)
 
 
+def scrub_secrets(text: str) -> str:
+    """Remove secret values from text that leaves the container."""
+    for name in SECRET_ENV_NAMES:
+        value = os.environ.get(name, "")
+        if value.startswith("Token "):
+            value = value.removeprefix("Token ")
+        if len(value) >= 8:
+            text = text.replace(value, REDACTED)
+    text = JWT_PATTERN.sub(REDACTED, text)
+    return CREDENTIAL_PATTERN.sub(rf"\1{REDACTED}", text)
+
+
+def should_upload(relative_path: Path) -> bool:
+    return relative_path.name not in UPLOAD_EXCLUDED_NAMES
+
+
 def upload_directory(source: Path, destination_uri: str) -> None:
     if not destination_uri or not source.exists():
         return
@@ -116,8 +157,16 @@ def upload_directory(source: Path, destination_uri: str) -> None:
     prefix = prefix.removesuffix("placeholder")
     client = s3_client()
     for file_path in source.rglob("*"):
-        if file_path.is_file():
-            key = f"{prefix}{file_path.relative_to(source).as_posix()}"
+        if not file_path.is_file():
+            continue
+        relative_path = file_path.relative_to(source)
+        if not should_upload(relative_path):
+            continue
+        key = f"{prefix}{relative_path.as_posix()}"
+        if file_path.suffix.lower() in SCRUBBED_SUFFIXES:
+            text = file_path.read_text(encoding="utf-8", errors="replace")
+            client.upload_fileobj(io.BytesIO(scrub_secrets(text).encode("utf-8")), bucket, key)
+        else:
             client.upload_file(str(file_path), bucket, key)
 
 
@@ -265,6 +314,7 @@ def compact_text(value: str, max_length: int = 240) -> str:
 
 
 def redact_progress_text(value: str) -> str:
+    value = JWT_PATTERN.sub(REDACTED, value)
     text = re.sub(
         r"(?i)(authorization|password|secret|token|api[_-]?key)(\s*[:=]\s*)([^\s'\";]+)",
         r"\1\2[redacted]",
@@ -444,9 +494,27 @@ def normalize_status(status: Any) -> str:
         return "pass"
     if value in {"fail", "failed", "failure"}:
         return "fail"
-    if value == "blocked":
-        return "blocked"
+    if value in {"skipped", "skip"}:
+        return "skipped"
+    # "blocked" and every unknown status stay blocked.
     return "blocked"
+
+
+def derive_overall_status(case_statuses: list[str]) -> str:
+    """Overall status from normalized case statuses.
+
+    fail wins, then blocked. All skipped is "skipped". Pass cases with skipped
+    cases is "passed". No cases is "error".
+    """
+    if not case_statuses:
+        return "error"
+    if "fail" in case_statuses:
+        return "failed"
+    if "blocked" in case_statuses:
+        return "blocked"
+    if all(status == "skipped" for status in case_statuses):
+        return "skipped"
+    return "passed"
 
 
 def fallback_case_id(config: RunnerConfig, index: int) -> str:
@@ -481,15 +549,14 @@ def normalize_results(config: RunnerConfig, plan: dict[str, Any]) -> dict[str, A
         )
 
     status = str(results.get("status") or "").lower()
+    case_statuses = [test_case["status"] for test_case in normalized_cases]
     if not status:
-        if any(test_case["status"] == "fail" for test_case in normalized_cases):
-            status = "failed"
-        elif normalized_cases and all(test_case["status"] == "pass" for test_case in normalized_cases):
-            status = "passed"
-        elif normalized_cases:
-            status = "blocked"
-        else:
-            status = "error"
+        status = derive_overall_status(case_statuses)
+    elif normalized_cases and status != "error":
+        # The case statuses decide. The agent can write "blocked" or "passed"
+        # for a plan where every case is skipped. An agent "failed" stays failed.
+        derived = derive_overall_status(case_statuses)
+        status = "failed" if status in {"fail", "failed"} else derived
 
     return {
         "status": status,
@@ -543,7 +610,7 @@ def main() -> int:
 
         pi_exit_code = run_pi(config, plan, runner_prompt)
         results = normalize_results(config, plan)
-        if pi_exit_code != 0 and results.get("status") == "passed":
+        if pi_exit_code != 0 and results.get("status") in {"passed", "skipped"}:
             results["status"] = "error"
             results["summary"] = f"Pi exited with code {pi_exit_code} after writing results."
     except Exception as error:

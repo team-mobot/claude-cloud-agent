@@ -146,6 +146,119 @@ class UatRunnerTests(unittest.TestCase):
         self.assertIn("This is enough assistant progress to publish.", messages)
         self.assertIn("Pi agent completed", messages)
 
+    # ENG-8368: secrets must not reach S3.
+    FAKE_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiZmFrZS11c2VyIn0.c2lnbmF0dXJlLXZhbHVl"
+
+    def upload_artifacts(self, files: dict[str, bytes], env: dict[str, str] | None = None):
+        uploaded: dict[str, bytes] = {}
+
+        class FakeClient:
+            def upload_file(self, filename, bucket, key):
+                uploaded[key] = Path(filename).read_bytes()
+
+            def upload_fileobj(self, fileobj, bucket, key):
+                uploaded[key] = fileobj.read()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            for name, content in files.items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            with patch.dict(os.environ, env or {}, clear=False), patch(
+                "agent.uat_runner.s3_client", return_value=FakeClient()
+            ):
+                uat_runner.upload_directory(source, "s3://bucket/prefix/app-1/")
+        return uploaded
+
+    def test_upload_skips_pi_output_log(self):
+        cookie_line = f'playwright-cli -s=uat cookie-set token \\\n  "{self.FAKE_JWT}" --httpOnly'
+        uploaded = self.upload_artifacts(
+            {
+                "pi-output.log": cookie_line.encode(),
+                "nested/pi-output.log": cookie_line.encode(),
+                "progress.jsonl": b'{"message":"ok"}\n',
+                "shot.png": b"\x89PNG-bytes",
+            }
+        )
+
+        self.assertEqual(
+            sorted(uploaded),
+            ["prefix/app-1/progress.jsonl", "prefix/app-1/shot.png"],
+        )
+        self.assertEqual(uploaded["prefix/app-1/shot.png"], b"\x89PNG-bytes")
+
+    def test_upload_scrubs_jwt_cookie_set_and_env_secrets_from_text_files(self):
+        uploaded = self.upload_artifacts(
+            {
+                "console.log": f"cookie-set token {self.FAKE_JWT} --path=/".encode(),
+                "notes.txt": b"Authorization: Token abcdef0123456789abcdef0123456789",
+                "results.json": b'{"cases": [{"notes": "uses opaque-secret-value-123"}]}',
+                "keep.txt": b"The token expired after login.",
+            },
+            env={"MOBOT_AUTH_TOKEN": "opaque-secret-value-123"},
+        )
+
+        everything = b"".join(uploaded.values())
+        self.assertNotIn(self.FAKE_JWT.encode(), everything)
+        self.assertNotIn(b"abcdef0123456789abcdef0123456789", everything)
+        self.assertNotIn(b"opaque-secret-value-123", everything)
+        self.assertIn(b"cookie-set token [redacted] --path=/", uploaded["prefix/app-1/console.log"])
+        self.assertEqual(uploaded["prefix/app-1/keep.txt"], b"The token expired after login.")
+
+    def test_progress_text_and_upload_scrub_truncated_jwt_in_cookie_code(self):
+        code = 'await page.context().addCookies([{"name":"token","value":"' + self.FAKE_JWT[:40]
+        self.assertNotIn("eyJhbGci", uat_runner.redact_progress_text(code))
+        uploaded = self.upload_artifacts({"progress.jsonl": json.dumps({"message": code}).encode()})
+        self.assertNotIn(b"eyJhbGci", uploaded["prefix/app-1/progress.jsonl"])
+
+    # Skipped cases stay skipped and the overall status follows the case statuses.
+    def normalize(self, agent_results: dict) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            results_path = Path(tmp) / "results.json"
+            results_path.write_text(json.dumps(agent_results), encoding="utf-8")
+            with patch.object(uat_runner, "RESULTS_PATH", results_path):
+                return uat_runner.normalize_results(self.config(), {"testCases": []})
+
+    def cases(self, *statuses: str) -> list[dict]:
+        return [{"id": f"TC-{i}", "title": f"Case {i}", "status": status} for i, status in enumerate(statuses)]
+
+    def test_normalize_status_keeps_skipped_and_unknown_is_blocked(self):
+        self.assertEqual(uat_runner.normalize_status("skipped"), "skipped")
+        self.assertEqual(uat_runner.normalize_status("Skip"), "skipped")
+        self.assertEqual(uat_runner.normalize_status("passed"), "pass")
+        self.assertEqual(uat_runner.normalize_status("failure"), "fail")
+        self.assertEqual(uat_runner.normalize_status("blocked"), "blocked")
+        self.assertEqual(uat_runner.normalize_status("weird"), "blocked")
+        self.assertEqual(uat_runner.normalize_status(None), "blocked")
+
+    def test_all_skipped_cases_give_skipped_status_even_when_agent_wrote_blocked(self):
+        for agent_status in ("", "blocked", "passed", "skipped"):
+            result = self.normalize({"status": agent_status, "cases": self.cases("skipped", "skip")})
+            self.assertEqual(result["status"], "skipped", agent_status)
+            self.assertEqual([c["status"] for c in result["cases"]], ["skipped", "skipped"])
+
+    def test_pass_with_skipped_cases_gives_passed_status(self):
+        result = self.normalize({"status": "", "cases": self.cases("pass", "skipped")})
+        self.assertEqual(result["status"], "passed")
+
+    def test_fail_wins_over_skipped_pass_and_blocked(self):
+        result = self.normalize({"status": "", "cases": self.cases("fail", "blocked", "pass", "skipped")})
+        self.assertEqual(result["status"], "failed")
+
+    def test_blocked_wins_over_skipped_and_pass(self):
+        result = self.normalize({"status": "passed", "cases": self.cases("blocked", "pass", "skipped")})
+        self.assertEqual(result["status"], "blocked")
+
+    def test_unknown_case_status_stays_blocked(self):
+        result = self.normalize({"status": "", "cases": self.cases("pass", "inconclusive")})
+        self.assertEqual(result["cases"][1]["status"], "blocked")
+        self.assertEqual(result["status"], "blocked")
+
+    def test_error_status_and_empty_cases_keep_their_meaning(self):
+        self.assertEqual(self.normalize({"status": "error", "cases": self.cases("skipped")})["status"], "error")
+        self.assertEqual(self.normalize({"status": "", "cases": []})["status"], "error")
+
 
 if __name__ == "__main__":
     unittest.main()
