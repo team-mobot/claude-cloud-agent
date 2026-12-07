@@ -13,7 +13,15 @@ In this mode `agent/entrypoint.sh` skips repository cloning and runs `agent/uat_
 3. Exposes `MOBOT_AUTH_HEADER` to Pi.
 4. Runs Pi against Azure OpenAI Responses with Playwright Chromium and Pi's `bash`, `read`, `write`, and `edit` tools enabled.
 5. Writes normalized results to `RESULTS_S3_URI`.
-6. Uploads Pi output, screenshots, and logs from `/workspace/uat-runner/artifacts` to `ARTIFACTS_S3_URI`.
+6. Uploads screenshots, `progress.jsonl`, and other evidence from `/workspace/uat-runner/artifacts` to `ARTIFACTS_S3_URI`.
+
+### Secrets in artifacts (ENG-8368)
+
+The runner never uploads `pi-output.log`. That file holds the raw Pi stream, including the expanded `playwright-cli cookie-set token <session token>` command. Before upload, the runner also scrubs text files (`.json`, `.jsonl`, `.log`, `.txt`, `.md`, `.html`, `.har`, and similar): it replaces JWTs (also truncated ones), `Bearer`/`Token` values, `cookie-set token` values, and the values of `MOBOT_AUTH_TOKEN`, `MOBOT_AUTH_HEADER` and the Azure API keys with `[redacted]`. Screenshots upload unchanged.
+
+### Case and overall status
+
+Each case status is `pass`, `fail`, `blocked` or `skipped` (`skip` is accepted). Any other value becomes `blocked`. The overall status follows the cases: `error` stays `error`; a `fail` case gives `failed`; a `blocked` case gives `blocked`; all cases `skipped` gives `skipped`; otherwise `passed`. An agent that wrote `failed` keeps `failed`.
 
 ## Runtime Environment
 
@@ -93,3 +101,21 @@ SUPPRESS_GITHUB_COMMENTS=true
 ```
 
 The UAT manual test workflow sets this so the PR only receives the final sticky results comment instead of the existing startup comment.
+
+## Rebuild, deploy and roll back the runner image (ENG-8368)
+
+The UAT workflow in `team-mobot/test_tickets` runs the runner as ECS task definition `claude-playwright-uat-runner`. The revision is set by the `test_tickets` repository variable `UAT_RUNNER_TASK_DEFINITION` (for example `claude-playwright-uat-runner:4`). A revision pins the image by digest, so a push to the `:uat-runner` tag alone changes nothing.
+
+```bash
+cd agent
+SHA=$(git rev-parse --short HEAD)
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 678954237808.dkr.ecr.us-east-1.amazonaws.com
+docker build --platform linux/amd64 -t claude-agent .
+docker tag claude-agent:latest 678954237808.dkr.ecr.us-east-1.amazonaws.com/claude-agent:uat-runner-$SHA
+docker push 678954237808.dkr.ecr.us-east-1.amazonaws.com/claude-agent:uat-runner-$SHA
+aws ecr describe-images --repository-name claude-agent --image-ids imageTag=uat-runner-$SHA --query 'imageDetails[0].imageDigest' --output text
+```
+
+Then register a new task definition revision from `agent/uat-runner-task-definition.json` with the `image` field set to `claude-agent@<digest>`, and set `UAT_RUNNER_TASK_DEFINITION` to the new revision.
+
+To roll back, set `UAT_RUNNER_TASK_DEFINITION` to the previous revision. The previous revision keeps its old image digest.
